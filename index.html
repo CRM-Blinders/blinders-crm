@@ -75,7 +75,18 @@
   .kanban-board-comercial .deal-col{flex:1;min-width:0;}
   .kanban-board-comercial .kanban-col-header{padding:10px 10px;}
   .kanban-board-comercial .kanban-col-title{font-size:12px;}
-  .kanban-board-comercial .kanban-cards{padding:8px;max-height:var(--col-h);overflow-y:auto;}
+  .kanban-board-comercial .kanban-cards{padding:6px;gap:5px;max-height:var(--col-h);overflow-y:auto;}
+  .kanban-card.deal-card{display:flex;align-items:flex-start;gap:7px;padding:5px 8px;border-radius:6px;position:relative;}
+  .kanban-card.deal-card .card-avatar{margin-top:0;width:18px;height:18px;font-size:7px;}
+  .kanban-card.deal-card .card-title{flex:1;min-width:0;margin:0;font-size:12px;line-height:18px;padding:0;word-break:break-word;}
+  .deal-cm-badge{display:inline-block;margin-left:4px;padding:0 5px;border-radius:8px;background:var(--surface2);font-size:10px;font-weight:600;color:var(--text2);cursor:pointer;white-space:nowrap;}
+  .deal-cm-badge:hover{background:var(--accent-light);}
+  .deal-actions{display:flex;gap:3px;flex-shrink:0;}
+  .deal-actions .card-btn{width:22px;height:22px;font-size:11px;}
+  @media(hover:hover){
+    .deal-actions{position:absolute;top:3px;right:3px;padding:2px;background:white;border-radius:6px;box-shadow:0 1px 5px rgba(0,0,0,.2);opacity:0;pointer-events:none;transition:opacity .12s;}
+    .deal-card:hover .deal-actions{opacity:1;pointer-events:auto;}
+  }
 
   /* ACTIVE COLUMNS (3) */
   .kanban-col{background:var(--surface2);border-radius:10px;border:1px solid var(--border);display:flex;flex-direction:column;flex:1;min-width:0;}
@@ -232,7 +243,12 @@
     <div id="view-kanban">
       <div class="kanban-header">
         <div style="font-size:16px;font-weight:600;color:var(--text)">Tablero de tareas</div>
-        <button class="btn-add" onclick="openModal(null)">＋ Nueva tarea</button>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end;">
+          <span id="task-search-info" style="font-size:12px;color:var(--text2);white-space:nowrap;"></span>
+          <input type="search" id="task-search" placeholder="🔍 Buscar tarea..." oninput="setTaskQuery(this.value)" autocomplete="off"
+            style="padding:8px 12px;border:1.5px solid var(--border);border-radius:8px;font-family:inherit;font-size:13px;background:#fff;color:var(--text);width:220px;max-width:100%;">
+          <button class="btn-add" style="white-space:nowrap" onclick="openModal(null)">＋ Nueva tarea</button>
+        </div>
       </div>
       <div class="kanban-board">
         <!-- Disponibles -->
@@ -296,6 +312,9 @@
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
         <div style="font-size:16px;font-weight:600;color:var(--text)">Panel Comercial</div>
         <div style="display:flex;align-items:center;gap:10px;">
+          <span id="deal-search-info" style="font-size:12px;color:var(--text2);white-space:nowrap;"></span>
+          <input type="search" id="deal-search" placeholder="🔍 Buscar oferta..." oninput="setDealQuery(this.value)" autocomplete="off"
+            style="padding:8px 12px;border:1.5px solid var(--border);border-radius:8px;font-family:inherit;font-size:13px;background:#fff;color:var(--text);width:220px;max-width:100%;">
           <select id="deal-filter" onchange="setDealFilter(this.value)" title="Filtrar por comercial"
             style="padding:8px 12px;border:1.5px solid var(--border);border-radius:8px;font-family:inherit;font-size:13px;background:#fff;color:var(--text);cursor:pointer;">
             <option value="">Todos los comerciales</option>
@@ -307,13 +326,22 @@
         </div>
       </div>
       <div class="kanban-board kanban-board-comercial">
-        <div class="kanban-col deal-col" id="deal-col-cerrar"
+        <div class="kanban-col deal-col" id="deal-col-cerrar-0"
           ondragover="onDealDragOver(event,'cerrar')" ondragleave="onDragLeave(event)" ondrop="onDealDrop(event,'cerrar')">
           <div class="kanban-col-header" style="background:#fff1f0;border-radius:10px 10px 0 0">
             <div class="kanban-col-title" style="color:#c0392b">🎯 Para cerrar</div>
             <span class="kanban-col-count" id="cnt-deal-cerrar" style="background:#fde2df;color:#c0392b">0</span>
           </div>
-          <div class="kanban-cards" id="deal-cards-cerrar"></div>
+          <div class="kanban-cards" id="deal-cards-cerrar-0"></div>
+          <button class="add-card-btn" onclick="openDealModal('cerrar')">＋ Añadir</button>
+        </div>
+        <div class="kanban-col deal-col" id="deal-col-cerrar-1"
+          ondragover="onDealDragOver(event,'cerrar')" ondragleave="onDragLeave(event)" ondrop="onDealDrop(event,'cerrar')">
+          <div class="kanban-col-header" style="background:#fff1f0;border-radius:10px 10px 0 0">
+            <div class="kanban-col-title" style="color:#c0392b">🎯 Para cerrar</div>
+            <span class="kanban-col-count">&nbsp;</span>
+          </div>
+          <div class="kanban-cards" id="deal-cards-cerrar-1"></div>
           <button class="add-card-btn" onclick="openDealModal('cerrar')">＋ Añadir</button>
         </div>
         <div class="kanban-col deal-col" id="deal-col-posible-0"
@@ -332,15 +360,6 @@
             <span class="kanban-col-count">&nbsp;</span>
           </div>
           <div class="kanban-cards" id="deal-cards-posible-1"></div>
-          <button class="add-card-btn" onclick="openDealModal('posible')">＋ Añadir</button>
-        </div>
-        <div class="kanban-col deal-col" id="deal-col-posible-2"
-          ondragover="onDealDragOver(event,'posible')" ondragleave="onDragLeave(event)" ondrop="onDealDrop(event,'posible')">
-          <div class="kanban-col-header" style="background:#fffbeb;border-radius:10px 10px 0 0">
-            <div class="kanban-col-title" style="color:#9a6c00">🔍 Posible pedido</div>
-            <span class="kanban-col-count">&nbsp;</span>
-          </div>
-          <div class="kanban-cards" id="deal-cards-posible-2"></div>
           <button class="add-card-btn" onclick="openDealModal('posible')">＋ Añadir</button>
         </div>
         <div class="kanban-col deal-col" id="deal-col-proyecto"
@@ -405,6 +424,7 @@
       <button class="modal-close" onclick="closeCommentModal()">✕</button>
     </div>
     <div class="modal-body">
+      <div id="cm-sub" style="font-size:12px;color:var(--text2);margin-bottom:12px;"></div>
       <div id="cm-list" style="display:flex;flex-direction:column;gap:10px;max-height:320px;overflow-y:auto;margin-bottom:14px;"></div>
       <div id="cm-form">
         <textarea id="cm-text" rows="3" placeholder="Escribe un comentario..." style="width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:8px;font-family:inherit;font-size:13px;resize:vertical;"></textarea>
@@ -548,12 +568,30 @@
     if(doneExpanded) renderDoneCards();
   }
 
+  const norm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+  let taskQuery="";
+  function visibleTasks(){
+    const q=norm(taskQuery);
+    return q?tasks.filter(t=>norm((t.title||"")+" "+(t.description||"")+" "+(t.assignee||"")).includes(q)):tasks;
+  }
+  function setTaskQuery(v){taskQuery=v;renderKanban();}
+
   function renderKanban(){
+    const vt=visibleTasks();
+    const info=document.getElementById("task-search-info");
+    if(info){
+      if(!norm(taskQuery))info.textContent="";
+      else{
+        const nd=vt.filter(t=>t.status==="hecha").length;
+        info.textContent=vt.length===0?"Sin resultados":vt.length+(vt.length===1?" resultado":" resultados")+(nd?" · "+nd+" en Terminadas":"");
+        info.style.color=vt.length===0?"var(--red)":"var(--text2)";
+      }
+    }
     ACTIVE_COLS.forEach(status=>{
       const c=document.getElementById("cards-"+status);
-      const col_tasks=tasks.filter(t=>t.status===status).sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+      const col_tasks=vt.filter(t=>t.status===status).sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
       c.innerHTML=col_tasks.length===0
-        ?`<div style="text-align:center;padding:20px 10px;color:var(--text3);font-size:12px;">Sin tareas</div>`
+        ?`<div style="text-align:center;padding:20px 10px;color:var(--text3);font-size:12px;">${norm(taskQuery)?"Sin resultados":"Sin tareas"}</div>`
         :col_tasks.map(t=>buildCard(t)).join("");
     });
     if(doneExpanded)renderDoneCards();
@@ -561,7 +599,7 @@
 
   function renderDoneCards(){
     const c=document.getElementById("cards-hecha");
-    const done_tasks=tasks.filter(t=>t.status==="hecha").sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+    const done_tasks=visibleTasks().filter(t=>t.status==="hecha").sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
     c.innerHTML=done_tasks.length===0
       ?`<div style="text-align:center;padding:20px 10px;color:var(--text3);font-size:12px;">Sin tareas terminadas</div>`
       :done_tasks.map(t=>buildCard(t)).join("");
@@ -684,14 +722,22 @@
     document.getElementById("status-row").classList.toggle("hidden",mode==="libre");
   }
 
+  // Fecha por defecto: n días laborables después (sin contar sábados ni domingos), en hora local
+  function addBusinessDays(from,n){
+    const d=new Date(from.getFullYear(),from.getMonth(),from.getDate());
+    let left=n;
+    while(left>0){d.setDate(d.getDate()+1);const w=d.getDay();if(w!==0&&w!==6)left--;}
+    const p=x=>String(x).padStart(2,"0");
+    return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());
+  }
+
   function openModal(defaultStatus){
     editingId=null;
     document.getElementById("modal-title-text").textContent="Nueva tarea";
     document.getElementById("f-title").value="";
     document.getElementById("f-desc").value="";
     document.getElementById("f-priority").value="media";
-    const d=new Date(); d.setDate(d.getDate()+2);
-    document.getElementById("f-date").value=d.toISOString().split("T")[0];
+    document.getElementById("f-date").value=addBusinessDays(new Date(),4);
     document.getElementById("f-assignee").value=currentUser;
     if(defaultStatus==="libre"){setAssignMode("libre");}
     else{setAssignMode("asignar");document.getElementById("f-status").value=defaultStatus||"pendiente";}
@@ -782,6 +828,7 @@
     const deal=deals.find(d=>String(d.id)===String(id));if(!deal)return;
     commentDealId=String(id);
     document.getElementById("cm-title").textContent="Comentarios · "+deal.client;
+    document.getElementById("cm-sub").textContent="Responsable: "+deal.assignee+" · Creada el "+fmtDateTime(deal.created_at).slice(0,10);
     const can=COMERCIALES.includes(currentUser);
     document.getElementById("cm-form").style.display=can?"block":"none";
     document.getElementById("cm-btn").style.display=can?"inline-block":"none";
@@ -811,13 +858,28 @@
     }catch(e){toast("❌ Error al eliminar");}
   }
   let dealFilter="";
-  function visibleDeals(){return dealFilter?deals.filter(d=>d.assignee===dealFilter):deals;}
+  let dealQuery="";
+  function visibleDeals(){
+    const q=norm(dealQuery);
+    return deals.filter(d=>{
+      if(dealFilter&&d.assignee!==dealFilter)return false;
+      if(!q)return true;
+      return norm(d.client+" "+d.assignee+" "+(dealComments[d.id]||[]).map(c=>c.text).join(" ")).includes(q);
+    });
+  }
+  function setDealQuery(v){dealQuery=v;updateDeals();}
   function setDealFilter(v){dealFilter=v;updateDeals();}
 
   function updateDeals(){
     const vd=visibleDeals();
     document.getElementById("count-comercial").textContent=vd.filter(d=>DEAL_STATUSES.includes(d.status)).length;
     DEAL_STATUSES.forEach(k=>{document.getElementById("cnt-deal-"+k).textContent=vd.filter(d=>d.status===k).length;});
+    const info=document.getElementById("deal-search-info");
+    if(info){
+      const n=vd.filter(d=>DEAL_STATUSES.includes(d.status)).length;
+      if(!norm(dealQuery))info.textContent="";
+      else{info.textContent=n===0?"Sin resultados":n+(n===1?" resultado":" resultados");info.style.color=n===0?"var(--red)":"var(--text2)";}
+    }
     if(currentTab==="comercial") renderDeals();
   }
 
@@ -826,32 +888,28 @@
     const sorted=st=>vd.filter(d=>d.status===st).sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
     const empty=`<div style="text-align:center;padding:20px 10px;color:var(--text3);font-size:12px;">Sin ofertas</div>`;
     const fill=(id,list)=>{document.getElementById("deal-cards-"+id).innerHTML=list.length?list.map(d=>buildDealCard(d)).join(""):empty;};
-    fill("cerrar",sorted("cerrar"));
     fill("proyecto",sorted("proyecto"));
-    // Posible pedido: se reparte en 3 columnas, 7 por columna (de izquierda a derecha); el exceso hace scroll en la última
-    const CAPACITY=7,N=3;
-    const buckets=[];for(let k=0;k<N;k++)buckets.push([]);
-    sorted("posible").forEach((d,i)=>buckets[Math.min(Math.floor(i/CAPACITY),N-1)].push(d));
-    buckets.forEach((b,k)=>fill("posible-"+k,b));
+    // Para cerrar y Posible pedido: 2 columnas cada uno, 10 por columna (de izquierda a derecha); el exceso hace scroll en la segunda
+    const CAPACITY=10,N=2;
+    ["cerrar","posible"].forEach(st=>{
+      const buckets=[];for(let k=0;k<N;k++)buckets.push([]);
+      sorted(st).forEach((d,i)=>buckets[Math.min(Math.floor(i/CAPACITY),N-1)].push(d));
+      buckets.forEach((b,k)=>fill(st+"-"+k,b));
+    });
   }
 
   function buildDealCard(deal){
     const canEdit=deal.assignee===currentUser||deal.creator===currentUser||true;
     const canDelete=true;
-    return`<div class="kanban-card" draggable="true" id="deal-card-${deal.id}"
+    const n=(dealComments[deal.id]||[]).length;
+    return`<div class="kanban-card deal-card" draggable="true" id="deal-card-${deal.id}"
       ondragstart="onDealDragStart(event,'${deal.id}')" ondragend="onDragEnd()">
-      <div class="card-title">${esc(deal.client)}</div>
-      <div style="font-size:11px;color:var(--text3);margin-top:3px;">📅 Creada el ${fmtDateTime(deal.created_at).slice(0,10)}</div>
-      <div class="card-footer" style="margin-top:6px">
-        <div class="card-assignee">
-          <div class="card-avatar" style="background:${col(deal.assignee)}">${ini(deal.assignee)}</div>
-          ${deal.assignee}
-        </div>
-        <div class="card-actions">
-          <button class="card-btn" style="width:auto;padding:0 6px;gap:3px;font-size:11px;" onclick="openCommentModal('${deal.id}')" title="Comentarios">💬${(dealComments[deal.id]||[]).length?` ${(dealComments[deal.id]||[]).length}`:""}</button>
-          <button class="card-btn" onclick="editDeal('${deal.id}')" title="Editar">✏️</button>
-          ${canDelete?`<button class="card-btn del" onclick="deleteDeal('${deal.id}')" title="Eliminar">🗑️</button>`:""}
-        </div>
+      <div class="card-avatar" style="background:${col(deal.assignee)}" title="${esc(deal.assignee)}">${ini(deal.assignee)}</div>
+      <div class="card-title">${esc(deal.client)}${n?`<span class="deal-cm-badge" onclick="openCommentModal('${deal.id}')" title="Ver comentarios">💬 ${n}</span>`:""}</div>
+      <div class="deal-actions">
+        <button class="card-btn" onclick="openCommentModal('${deal.id}')" title="Comentarios">💬</button>
+        <button class="card-btn" onclick="editDeal('${deal.id}')" title="Editar">✏️</button>
+        ${canDelete?`<button class="card-btn del" onclick="deleteDeal('${deal.id}')" title="Eliminar">🗑️</button>`:""}
       </div>
     </div>`;
   }
