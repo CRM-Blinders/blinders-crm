@@ -81,6 +81,20 @@
   .kanban-card.deal-card .card-title{flex:1;min-width:0;margin:0;font-size:12px;line-height:18px;padding:0;word-break:break-word;}
   .deal-cm-badge{display:inline-block;margin-left:4px;padding:0 5px;border-radius:8px;background:var(--surface2);font-size:10px;font-weight:600;color:var(--text2);cursor:pointer;white-space:nowrap;}
   .deal-cm-badge:hover{background:var(--accent-light);}
+  .kanban-board:not(.kanban-board-comercial) .kanban-cards,.kanban-board:not(.kanban-board-comercial) .done-cards{padding:6px;gap:5px;}
+  .kanban-card.task-card{display:flex;align-items:flex-start;gap:7px;padding:5px 8px;border-radius:6px;position:relative;}
+  .kanban-card.task-card .card-avatar{width:18px;height:18px;font-size:7px;}
+  .kanban-card.task-card .card-title{flex:1;min-width:0;margin:0;font-size:12px;line-height:18px;padding:0;word-break:break-word;}
+  .tk-meta{display:flex;align-items:center;gap:6px;flex-shrink:0;height:18px;}
+  .tk-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+  .tk-alta{background:var(--red);}.tk-media{background:var(--orange);}.tk-baja{background:var(--green);}
+  .task-card .btn-claim-card{padding:1px 8px;font-size:10px;}
+  .task-card .card-actions{display:flex;gap:3px;flex-shrink:0;}
+  .task-card .card-btn{width:22px;height:22px;font-size:11px;}
+  @media(hover:hover){
+    .task-card .card-actions{position:absolute;top:3px;right:3px;padding:2px;background:white;border-radius:6px;box-shadow:0 1px 5px rgba(0,0,0,.2);opacity:0;pointer-events:none;transition:opacity .12s;}
+    .task-card:hover .card-actions{opacity:1;pointer-events:auto;}
+  }
   .deal-actions{display:flex;gap:3px;flex-shrink:0;}
   .deal-actions .card-btn{width:22px;height:22px;font-size:11px;}
   @media(hover:hover){
@@ -480,6 +494,11 @@
   async function loadTasks(){
     try{ tasks=await sbFetch("tasks?select=*&order=created_at.desc")||[]; updateAll(); }
     catch(e){ toast("❌ Error al cargar tareas"); }
+    try{
+      const cs=await sbFetch("task_comments?select=*&order=created_at.asc")||[];
+      taskComments={};cs.forEach(c=>{(taskComments[c.task_id]=taskComments[c.task_id]||[]).push(c);});
+      updateAll();
+    }catch(e){ console.warn("task_comments no disponible",e); }
   }
 
   window.addEventListener("DOMContentLoaded",()=>{
@@ -572,7 +591,7 @@
   let taskQuery="";
   function visibleTasks(){
     const q=norm(taskQuery);
-    return q?tasks.filter(t=>norm((t.title||"")+" "+(t.description||"")+" "+(t.assignee||"")).includes(q)):tasks;
+    return q?tasks.filter(t=>norm((t.title||"")+" "+(t.description||"")+" "+(t.assignee||"")+" "+(taskComments[t.id]||[]).map(c=>c.text).join(" ")).includes(q)):tasks;
   }
   function setTaskQuery(v){taskQuery=v;renderKanban();}
 
@@ -605,7 +624,43 @@
       :done_tasks.map(t=>buildCard(t)).join("");
   }
 
-  function buildCard(task){
+  function buildCard(task,full){
+    if(!full)return buildCardCompact(task);
+    return buildCardFull(task);
+  }
+
+  function buildCardCompact(task){
+    const today=new Date().toISOString().split("T")[0];
+    const isOverdue=task.due_date&&task.due_date<today&&task.status!=="hecha";
+    const isUrgent=task.due_date&&task.due_date===today&&task.status!=="hecha";
+    const isDone=task.status==="hecha";
+    const isLibre=task.status==="libre";
+    const canDelete=task.creator===currentUser;
+    const urgentStyle=isUrgent?"border:2px solid #c0392b;":isOverdue?"border-left:3px solid #e74c3c;":"";
+    const tip=(task.title+(task.description?"\n"+task.description:"")+(task.assignee?"\nResponsable: "+task.assignee:"")+(task.due_date?"\nFin: "+fmtDate(task.due_date):"")).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
+    const avatar=task.assignee&&!isLibre
+      ?`<div class="card-avatar" style="background:${col(task.assignee)}" title="${esc(task.assignee)}">${ini(task.assignee)}</div>`
+      :`<div class="card-avatar" style="background:#b9b4d6" title="Disponible">?</div>`;
+    const dateTxt=!task.due_date?"":isUrgent?"🔴 Hoy":(isOverdue?"⚠️ ":"")+fmtDate(task.due_date);
+    const claim=isLibre?`<button class="btn-claim-card" onclick="claimTask('${task.id}')">Apuntarme</button>`:"";
+    const nCm=(taskComments[task.id]||[]).length;
+    return`<div class="kanban-card task-card" draggable="true" id="card-${task.id}" style="${urgentStyle}" title="${tip}" ondragstart="onDragStart(event,'${task.id}')" ondragend="onDragEnd(event)">
+      ${avatar}
+      <div class="card-title ${isDone?"done":""}">${esc(task.title)}${nCm?`<span class="deal-cm-badge" onclick="openTaskCommentModal('${task.id}')" title="Ver comentarios">💬 ${nCm}</span>`:""}</div>
+      <div class="tk-meta">
+        ${claim}
+        <span class="tk-dot tk-${task.priority}" title="Prioridad ${task.priority}"></span>
+        ${dateTxt?`<span class="card-date ${isOverdue||isUrgent?"overdue":""}">${dateTxt}</span>`:""}
+      </div>
+      <div class="card-actions">
+        <button class="card-btn" onclick="openTaskCommentModal('${task.id}')" title="Comentarios">💬</button>
+        <button class="card-btn" onclick="editTask('${task.id}')" title="Editar">✏️</button>
+        ${canDelete?`<button class="card-btn del" onclick="deleteTask('${task.id}')" title="Eliminar">🗑️</button>`:""}
+      </div>
+    </div>`;
+  }
+
+  function buildCardFull(task){
     const today=new Date().toISOString().split("T")[0];
     const isOverdue=task.due_date&&task.due_date<today&&task.status!=="hecha";
     const isUrgent=task.due_date&&task.due_date===today&&task.status!=="hecha";
@@ -617,7 +672,8 @@
       ?`<span class="card-free-label">🟣 Disponible</span>`
       :task.assignee?`<div class="card-assignee"><div class="card-avatar" style="background:${col(task.assignee)}">${ini(task.assignee)}</div>${task.assignee}</div>`:"";
     const claimHtml=isLibre?`<button class="btn-claim-card" onclick="claimTask('${task.id}')">Apuntarme</button>`:"";
-    const actionsHtml=(canEdit?`<button class="card-btn" onclick="editTask('${task.id}')" title="Editar">✏️</button>`:"")+
+    const nCmF=(taskComments[task.id]||[]).length;
+    const actionsHtml=`<button class="card-btn" style="width:auto;padding:0 6px;gap:3px;font-size:11px;" onclick="openTaskCommentModal('${task.id}')" title="Comentarios">💬${nCmF?" "+nCmF:""}</button>`+(canEdit?`<button class="card-btn" onclick="editTask('${task.id}')" title="Editar">✏️</button>`:"")+
       (canDelete?`<button class="card-btn del" onclick="deleteTask('${task.id}')" title="Eliminar">🗑️</button>`:"");
     const hasBottom=claimHtml||actionsHtml;
     const urgentStyle=isUrgent?"border:2px solid #c0392b;box-shadow:0 0 0 3px rgba(192,57,43,0.15);":isOverdue?"border-left:3px solid #e74c3c;":"";
@@ -645,7 +701,7 @@
     const mine=tasks.filter(t=>t.assignee===currentUser&&t.status!=="hecha").sort((a,b)=>{const o={pendiente:0,progreso:1,libre:2};return(o[a.status]||0)-(o[b.status]||0);});
     const c=document.getElementById("mis-cards"),e=document.getElementById("mis-empty");
     if(mine.length===0){c.innerHTML="";e.classList.remove("hidden");return;}
-    e.classList.add("hidden");c.innerHTML=mine.map(t=>buildCard(t)).join("");
+    e.classList.add("hidden");c.innerHTML=mine.map(t=>buildCard(t,true)).join("");
   }
 
   function renderTeam(){
@@ -709,8 +765,9 @@
     if(!task||task.creator!==currentUser)return;
     if(!confirm(`¿Eliminar "${task.title}"?`))return;
     try{
+      try{await sbFetch("task_comments?task_id=eq."+id,{method:"DELETE",prefer:"return=minimal"});}catch(_){}
       await sbFetch("tasks?id=eq."+id,{method:"DELETE",prefer:"return=minimal"});
-      tasks=tasks.filter(t=>t.id!==id);updateAll();toast("🗑️ Tarea eliminada");
+      tasks=tasks.filter(t=>t.id!==id);delete taskComments[id];updateAll();toast("🗑️ Tarea eliminada");
     }catch(e){toast("❌ Error al eliminar");}
   }
 
@@ -803,7 +860,11 @@
   const COMERCIALES=["Ruben","Carles","Aaron"];
   const DEAL_STATUSES=["cerrar","posible","proyecto"];
   const DEAL_LABELS={cerrar:"Para cerrar",posible:"Posible pedido",proyecto:"Proyecto a 1 año vista"};
-  let dealComments={};let commentDealId=null;
+  let dealComments={};let taskComments={};let commentDealId=null;let commentKind="deal";
+  const cmMap=()=>commentKind==="task"?taskComments:dealComments;
+  const cmTable=()=>commentKind==="task"?"task_comments":"deal_comments";
+  const cmFk=()=>commentKind==="task"?"task_id":"deal_id";
+  const cmRefresh=()=>commentKind==="task"?updateAll():updateDeals();
 
   function fmtDateTime(iso){
     const d=new Date(iso);if(isNaN(d))return"";
@@ -811,7 +872,7 @@
     return p(d.getDate())+"/"+p(d.getMonth()+1)+"/"+d.getFullYear()+" "+p(d.getHours())+":"+p(d.getMinutes());
   }
   function renderComments(){
-    const list=(dealComments[commentDealId]||[]);
+    const list=(cmMap()[commentDealId]||[]);
     document.getElementById("cm-list").innerHTML=list.length===0
       ?`<div style="text-align:center;padding:16px 10px;color:var(--text3);font-size:12px;">Aún no hay comentarios</div>`
       :list.map(c=>`<div style="background:var(--surface2);border-radius:8px;padding:10px 12px;">
@@ -826,7 +887,7 @@
   }
   function openCommentModal(id){
     const deal=deals.find(d=>String(d.id)===String(id));if(!deal)return;
-    commentDealId=String(id);
+    commentKind="deal";commentDealId=String(id);
     document.getElementById("cm-title").textContent="Comentarios · "+deal.client;
     document.getElementById("cm-sub").textContent="Responsable: "+deal.assignee+" · Creada el "+fmtDateTime(deal.created_at).slice(0,10);
     const can=COMERCIALES.includes(currentUser);
@@ -837,24 +898,37 @@
     document.getElementById("cm-modal-overlay").classList.remove("hidden");
     if(can)setTimeout(()=>document.getElementById("cm-text").focus(),100);
   }
+  function openTaskCommentModal(id){
+    const task=tasks.find(t=>String(t.id)===String(id));if(!task)return;
+    commentKind="task";commentDealId=String(id);
+    document.getElementById("cm-title").textContent="Comentarios · "+task.title;
+    document.getElementById("cm-sub").textContent=(task.assignee?"Responsable: "+task.assignee:"Disponible (sin responsable)")+" · Creada el "+fmtDateTime(task.created_at).slice(0,10)+(task.due_date?" · Fin: "+fmtDate(task.due_date):"");
+    document.getElementById("cm-form").style.display="block";
+    document.getElementById("cm-btn").style.display="inline-block";
+    document.getElementById("cm-text").value="";
+    renderComments();
+    document.getElementById("cm-modal-overlay").classList.remove("hidden");
+    setTimeout(()=>document.getElementById("cm-text").focus(),100);
+  }
   function closeCommentModal(){document.getElementById("cm-modal-overlay").classList.add("hidden");commentDealId=null;}
   async function addComment(){
     const ta=document.getElementById("cm-text");const text=ta.value.trim();
     if(!text){ta.focus();return;}
     const btn=document.getElementById("cm-btn");btn.disabled=true;btn.textContent="Guardando...";
     try{
-      const r=await sbFetch("deal_comments",{method:"POST",body:JSON.stringify({deal_id:commentDealId,author:currentUser,text})});
-      if(r&&r[0]){(dealComments[commentDealId]=dealComments[commentDealId]||[]).push(r[0]);}
-      ta.value="";renderComments();updateDeals();toast("💬 Comentario añadido");
+      const body={author:currentUser,text};body[cmFk()]=commentDealId;
+      const r=await sbFetch(cmTable(),{method:"POST",body:JSON.stringify(body)});
+      if(r&&r[0]){const m=cmMap();(m[commentDealId]=m[commentDealId]||[]).push(r[0]);}
+      ta.value="";renderComments();cmRefresh();toast("💬 Comentario añadido");
     }catch(e){toast("❌ Error al guardar el comentario");}
     btn.disabled=false;btn.textContent="Añadir comentario";
   }
   async function deleteComment(cid){
     if(!confirm("¿Eliminar este comentario?"))return;
     try{
-      await sbFetch("deal_comments?id=eq."+cid,{method:"DELETE",prefer:"return=minimal"});
-      dealComments[commentDealId]=(dealComments[commentDealId]||[]).filter(c=>String(c.id)!==String(cid));
-      renderComments();updateDeals();
+      await sbFetch(cmTable()+"?id=eq."+cid,{method:"DELETE",prefer:"return=minimal"});
+      const m=cmMap();m[commentDealId]=(m[commentDealId]||[]).filter(c=>String(c.id)!==String(cid));
+      renderComments();cmRefresh();
     }catch(e){toast("❌ Error al eliminar");}
   }
   let dealFilter="";
