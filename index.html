@@ -159,9 +159,8 @@
   .add-card-btn:hover{border-color:var(--accent2);color:var(--accent);background:var(--accent-light);}
 
   /* TEAM */
-  #mis-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-items:start;}
-  @media(max-width:1000px){#mis-cards{grid-template-columns:repeat(2,1fr);}}
-  @media(max-width:640px){#mis-cards{grid-template-columns:1fr;}}
+  #mis-cards{display:flex;gap:8px;align-items:flex-start;}
+  .mis-col{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;}
   .kanban-card.task-card.mid{display:block;padding:7px 10px;cursor:default;}
   .mid .mid-top{display:flex;align-items:flex-start;gap:7px;}
   .mid .card-title{flex:1;min-width:0;margin:0;font-size:12.5px;line-height:1.3;word-break:break-word;}
@@ -745,19 +744,30 @@
     const mine=tasks.filter(t=>t.assignee===currentUser&&t.status!=="hecha").sort((a,b)=>{const o={pendiente:0,progreso:1,libre:2};return(o[a.status]||0)-(o[b.status]||0);});
     const c=document.getElementById("mis-cards"),e=document.getElementById("mis-empty");
     if(mine.length===0){c.innerHTML="";e.classList.remove("hidden");return;}
-    e.classList.add("hidden");c.innerHTML=mine.map(t=>buildCard(t,"mid")).join("");
-    fitMisComments();
-  }
-  // En Mis tareas se ven 2 comentarios dentro de la tarjeta (los más recientes); el resto con scroll hacia arriba
-  function fitMisComments(){
-    document.querySelectorAll("#mis-cards .mid-cms").forEach(el=>{
-      el.style.maxHeight="";
-      const k=el.children;
-      if(k.length>2&&k[2].offsetTop>0)el.style.maxHeight=(k[2].offsetTop-4)+"px";
-      el.scrollTop=el.scrollHeight;
+    e.classList.add("hidden");
+    // Columnas independientes: cada tarjeta va a la columna más baja, así una tarjeta alta no deja huecos en las demás
+    const n=misCols();misColsUsed=n;
+    c.innerHTML="";
+    const cols=[];for(let k=0;k<n;k++){const d=document.createElement("div");d.className="mis-col";c.appendChild(d);cols.push(d);}
+    mine.forEach(t=>{
+      const tmp=document.createElement("div");tmp.innerHTML=buildCard(t,"mid");
+      const card=tmp.firstElementChild;
+      const target=cols.reduce((m,x)=>x.offsetHeight<m.offsetHeight?x:m,cols[0]);
+      target.appendChild(card);
+      fitMisComment(card.querySelector(".mid-cms"));
     });
   }
-  window.addEventListener("resize",fitMisComments);
+  let misColsUsed=3;
+  function misCols(){const w=window.innerWidth;return w<=640?1:w<=1000?2:3;}
+  // En Mis tareas se ven 2 comentarios dentro de la tarjeta (los más recientes); el resto con scroll hacia arriba
+  function fitMisComment(el){
+    if(!el)return;
+    el.style.maxHeight="";
+    const k=el.children;
+    if(k.length>2&&k[2].offsetTop>0)el.style.maxHeight=(k[2].offsetTop-4)+"px";
+    el.scrollTop=el.scrollHeight;
+  }
+  window.addEventListener("resize",()=>{if(currentTab==="mis"&&misCols()!==misColsUsed)renderMis();});
 
   function renderTeam(){
     const g=document.getElementById("team-grid");g.innerHTML="";
