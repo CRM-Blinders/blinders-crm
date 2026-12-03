@@ -204,6 +204,10 @@
   input[type="text"],input[type="date"],select,textarea{width:100%;padding:9px 11px;border:1.5px solid var(--border);border-radius:var(--radius);font-family:"DM Sans",sans-serif;font-size:13px;color:var(--text);outline:none;transition:border-color .15s;background:white;}
   input:focus,select:focus,textarea:focus{border-color:var(--accent2);}
   textarea{resize:vertical;min-height:72px;}
+  .assignee-chips{display:flex;flex-wrap:wrap;gap:6px;}
+  .assignee-chip{padding:5px 11px;border:1.5px solid var(--border);border-radius:16px;background:white;font-family:inherit;font-size:12px;cursor:pointer;color:var(--text2);transition:all .12s;}
+  .assignee-chip:hover{border-color:var(--accent);}
+  .assignee-chip.on{background:var(--accent);border-color:var(--accent);color:white;font-weight:600;}
   .assign-toggle{display:flex;border:1.5px solid var(--border);border-radius:var(--radius);overflow:hidden;}
   .assign-opt{flex:1;padding:9px;font-family:"DM Sans",sans-serif;font-size:13px;font-weight:500;cursor:pointer;border:none;background:white;color:var(--text2);transition:all .15s;text-align:center;}
   .assign-opt:not(:last-child){border-right:1.5px solid var(--border);}
@@ -430,7 +434,7 @@
           <button class="assign-opt" id="opt-libre" onclick="setAssignMode('libre')">🟣 Dejar libre</button>
         </div>
       </div>
-      <div id="assignee-row" class="form-row"><label>Asignado a</label><select id="f-assignee"></select></div>
+      <div id="assignee-row" class="form-row"><label>Asignado a <span style="font-weight:400;color:var(--text3)">(puedes elegir varios)</span></label><div id="f-assignees" class="assignee-chips"></div></div>
       <div class="form-row-2">
         <div><label>Prioridad</label><select id="f-priority"><option value="media">Media</option><option value="alta">Alta</option><option value="baja">Baja</option></select></div>
         <div><label>Fecha límite</label><input type="date" id="f-date"></div>
@@ -572,10 +576,29 @@
   function fmtDate(d){if(!d)return"";const[y,m,day]=d.split("-");return`${day}/${m}/${y}`;}
   function statusLabel(s){return{libre:"Disponible",pendiente:"Pendiente",progreso:"En progreso",hecha:"Terminada"}[s]||s;}
 
+  // Responsables de una tarea: lista nueva (assignees) o, si no existe, el responsable único de siempre (assignee)
+  function getAssignees(t){return Array.isArray(t.assignees)&&t.assignees.length?t.assignees:(t.assignee?[t.assignee]:[]);}
+  let selectedAssignees=[];
+  function renderAssigneeChips(){
+    document.getElementById("f-assignees").innerHTML=USERS.map(u=>{
+      const on=selectedAssignees.includes(u);
+      return `<button type="button" class="assignee-chip ${on?"on":""}" onclick="toggleAssignee('${u}')">${on?"✓ ":""}${u}</button>`;
+    }).join("");
+  }
+  function toggleAssignee(u){
+    const i=selectedAssignees.indexOf(u);
+    if(i>=0)selectedAssignees.splice(i,1);else selectedAssignees.push(u);
+    renderAssigneeChips();
+  }
+  function avatarStack(list){
+    const max=3;
+    let h=list.slice(0,max).map((u,i)=>`<div class="card-avatar" style="background:${col(u)};${i?"margin-left:-6px;box-shadow:0 0 0 1.5px #fff;":""}">${ini(u)}</div>`).join("");
+    if(list.length>max)h+=`<div class="card-avatar" style="background:#8a90a2;margin-left:-6px;box-shadow:0 0 0 1.5px #fff;">+${list.length-max}</div>`;
+    return `<div style="display:flex;flex-shrink:0;" title="${esc(list.join(", ")).replace(/"/g,"&quot;")}">${h}</div>`;
+  }
   function buildSelects(){
-    const sel=document.getElementById("f-assignee");sel.innerHTML="";
-    USERS.forEach(u=>{const o=document.createElement("option");o.value=u;o.textContent=u;sel.appendChild(o);});
-    sel.value=currentUser;
+    selectedAssignees=[currentUser];
+    renderAssigneeChips();
   }
 
   function updateAll(){
@@ -584,7 +607,7 @@
     document.getElementById("stat-libre").textContent=libre;
     document.getElementById("stat-progress").textContent=prog;
     document.getElementById("stat-done").textContent=done;
-    document.getElementById("count-mis").textContent=tasks.filter(t=>t.assignee===currentUser&&t.status!=="hecha").length;
+    document.getElementById("count-mis").textContent=tasks.filter(t=>getAssignees(t).includes(currentUser)&&t.status!=="hecha").length;
     document.getElementById("cnt-libre").textContent=libre;
     document.getElementById("cnt-pendiente").textContent=tasks.filter(t=>t.status==="pendiente").length;
     document.getElementById("cnt-progreso").textContent=prog;
@@ -605,7 +628,7 @@
   let taskQuery="";
   function visibleTasks(){
     const q=norm(taskQuery);
-    return q?tasks.filter(t=>norm((t.title||"")+" "+(t.description||"")+" "+(t.assignee||"")+" "+(taskComments[t.id]||[]).map(c=>c.text).join(" ")).includes(q)):tasks;
+    return q?tasks.filter(t=>norm((t.title||"")+" "+(t.description||"")+" "+getAssignees(t).join(" ")+" "+(taskComments[t.id]||[]).map(c=>c.text).join(" ")).includes(q)):tasks;
   }
   function setTaskQuery(v){taskQuery=v;renderKanban();}
 
@@ -662,6 +685,7 @@
         <span>${task.status==="progreso"?"🔵 En progreso":"⏳ Pendiente"}</span>
         ${dateTxt?`<span class="card-date ${isOverdue||isUrgent?"overdue":""}">${dateTxt}</span>`:""}
         <span>por ${esc(task.creator)}</span>
+        ${getAssignees(task).filter(u=>u!==currentUser).length?`<span>👥 con ${esc(getAssignees(task).filter(u=>u!==currentUser).join(", "))}</span>`:""}
       </div>
       ${nCm?`<div class="mid-cms">${(taskComments[task.id]||[]).map(c=>`<div class="mid-cm"><span class="mid-cm-h"><b>${esc(c.author)}</b> · ${fmtDateTime(c.created_at)}</span><span class="mid-cm-t">${esc(c.text)}</span></div>`).join("")}</div>`:""}
       <div class="card-actions">
@@ -680,9 +704,9 @@
     const isLibre=task.status==="libre";
     const canDelete=task.creator===currentUser;
     const urgentStyle=isUrgent?"border:2px solid #c0392b;":isOverdue?"border-left:3px solid #e74c3c;":"";
-    const tip=(task.title+(task.description?"\n"+task.description:"")+(task.assignee?"\nResponsable: "+task.assignee:"")+(task.due_date?"\nFin: "+fmtDate(task.due_date):"")).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
-    const avatar=task.assignee&&!isLibre
-      ?`<div class="card-avatar" style="background:${col(task.assignee)}" title="${esc(task.assignee)}">${ini(task.assignee)}</div>`
+    const tip=(task.title+(task.description?"\n"+task.description:"")+(getAssignees(task).length?"\nResponsable"+(getAssignees(task).length>1?"s":"")+": "+getAssignees(task).join(", "):"")+(task.due_date?"\nFin: "+fmtDate(task.due_date):"")).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
+    const avatar=getAssignees(task).length&&!isLibre
+      ?avatarStack(getAssignees(task))
       :`<div class="card-avatar" style="background:#b9b4d6" title="Disponible">?</div>`;
     const dateTxt=!task.due_date?"":isUrgent?"🔴 Hoy":(isOverdue?"⚠️ ":"")+fmtDate(task.due_date);
     const claim=isLibre?`<button class="btn-claim-card" onclick="claimTask('${task.id}')">Apuntarme</button>`:"";
@@ -741,7 +765,7 @@
   }
 
   function renderMis(){
-    const mine=tasks.filter(t=>t.assignee===currentUser&&t.status!=="hecha").sort((a,b)=>{const o={pendiente:0,progreso:1,libre:2};return(o[a.status]||0)-(o[b.status]||0);});
+    const mine=tasks.filter(t=>getAssignees(t).includes(currentUser)&&t.status!=="hecha").sort((a,b)=>{const o={pendiente:0,progreso:1,libre:2};return(o[a.status]||0)-(o[b.status]||0);});
     const c=document.getElementById("mis-cards"),e=document.getElementById("mis-empty");
     if(mine.length===0){c.innerHTML="";e.classList.remove("hidden");return;}
     e.classList.add("hidden");
@@ -772,7 +796,7 @@
   function renderTeam(){
     const g=document.getElementById("team-grid");g.innerHTML="";
     USERS.forEach((u,i)=>{
-      const allTasks=tasks.filter(t=>t.assignee===u);
+      const allTasks=tasks.filter(t=>getAssignees(t).includes(u));
       const activeTasks=allTasks.filter(t=>t.status!=="hecha");
       const done=allTasks.filter(t=>t.status==="hecha").length;
       const pct=allTasks.length>0?Math.round((done/allTasks.length)*100):0;
@@ -856,7 +880,7 @@
     document.getElementById("f-desc").value="";
     document.getElementById("f-priority").value="media";
     document.getElementById("f-date").value=addBusinessDays(new Date(),4);
-    document.getElementById("f-assignee").value=currentUser;
+    selectedAssignees=[currentUser];renderAssigneeChips();
     if(defaultStatus==="libre"){setAssignMode("libre");}
     else{setAssignMode("asignar");document.getElementById("f-status").value=defaultStatus||"pendiente";}
     document.getElementById("modal-overlay").classList.remove("hidden");
@@ -872,7 +896,7 @@
     document.getElementById("f-priority").value=task.priority;
     document.getElementById("f-date").value=task.due_date||"";
     if(task.status==="libre"){setAssignMode("libre");}
-    else{setAssignMode("asignar");document.getElementById("f-assignee").value=task.assignee||currentUser;document.getElementById("f-status").value=task.status;}
+    else{setAssignMode("asignar");selectedAssignees=getAssignees(task).slice();if(!selectedAssignees.length)selectedAssignees=[currentUser];renderAssigneeChips();document.getElementById("f-status").value=task.status;}
     document.getElementById("modal-overlay").classList.remove("hidden");
   }
 
@@ -881,9 +905,15 @@
   async function saveTask(){
     const title=document.getElementById("f-title").value.trim();
     if(!title){document.getElementById("f-title").focus();return;}
-    const btn=document.getElementById("btn-save");btn.disabled=true;btn.textContent="Guardando...";
     const isLibre=assignMode==="libre";
-    const data={title,description:document.getElementById("f-desc").value.trim()||null,priority:document.getElementById("f-priority").value,due_date:document.getElementById("f-date").value||null,assignee:isLibre?null:document.getElementById("f-assignee").value,status:isLibre?"libre":document.getElementById("f-status").value};
+    const list=isLibre?[]:selectedAssignees.slice();
+    if(!isLibre&&list.length===0){toast("⚠️ Elige al menos una persona");return;}
+    const btn=document.getElementById("btn-save");btn.disabled=true;btn.textContent="Guardando...";
+    const data={title,description:document.getElementById("f-desc").value.trim()||null,priority:document.getElementById("f-priority").value,due_date:document.getElementById("f-date").value||null,assignee:isLibre?null:list[0],status:isLibre?"libre":document.getElementById("f-status").value};
+    // Varios responsables: se guarda la lista en "assignees" solo si hay más de uno (o si la tarea ya tenía la columna)
+    const prev=editingId?tasks.find(t=>t.id===editingId):null;
+    if(list.length>1)data.assignees=list;
+    else if(prev&&("assignees" in prev))data.assignees=null;
     try{
       if(editingId){
         await sbFetch("tasks?id=eq."+editingId,{method:"PATCH",prefer:"return=minimal",body:JSON.stringify(data)});
@@ -892,12 +922,14 @@
       }else{
         const r=await sbFetch("tasks",{method:"POST",body:JSON.stringify({...data,creator:currentUser})});
         if(r&&r[0])tasks.unshift(r[0]);
-        // Send notification if assigned to someone else
-        if(!isLibre && data.assignee && data.assignee !== currentUser){
-          fetch("https://jphpovssdzggcxqvivvp.supabase.co/functions/v1/send-new-task-notification",{
-            method:"POST",
-            headers:{"Authorization":"Bearer sb_publishable_dDZmBOuUIJiPDysX2nYIuQ_SnD-9HBU","Content-Type":"application/json"},
-            body:JSON.stringify({assignee:data.assignee,creator:currentUser,title:data.title,priority:data.priority,due_date:data.due_date})
+        // Aviso por correo a cada responsable (menos al que crea la tarea)
+        if(!isLibre){
+          list.filter(a=>a!==currentUser).forEach(a=>{
+            fetch("https://jphpovssdzggcxqvivvp.supabase.co/functions/v1/send-new-task-notification",{
+              method:"POST",
+              headers:{"Authorization":"Bearer sb_publishable_dDZmBOuUIJiPDysX2nYIuQ_SnD-9HBU","Content-Type":"application/json"},
+              body:JSON.stringify({assignee:a,creator:currentUser,title:data.title,priority:data.priority,due_date:data.due_date})
+            });
           });
         }
         toast(isLibre?"🟣 Tarea disponible publicada":"✅ Tarea creada");
@@ -963,7 +995,7 @@
     const task=tasks.find(t=>String(t.id)===String(id));if(!task)return;
     commentKind="task";commentDealId=String(id);
     document.getElementById("cm-title").textContent="Comentarios · "+task.title;
-    document.getElementById("cm-sub").textContent=(task.assignee?"Responsable: "+task.assignee:"Disponible (sin responsable)")+" · Creada el "+fmtDateTime(task.created_at).slice(0,10)+(task.due_date?" · Fin: "+fmtDate(task.due_date):"");
+    document.getElementById("cm-sub").textContent=(getAssignees(task).length?"Responsable"+(getAssignees(task).length>1?"s":"")+": "+getAssignees(task).join(", "):"Disponible (sin responsable)")+" · Creada el "+fmtDateTime(task.created_at).slice(0,10)+(task.due_date?" · Fin: "+fmtDate(task.due_date):"");
     document.getElementById("cm-form").style.display="block";
     document.getElementById("cm-btn").style.display="inline-block";
     document.getElementById("cm-text").value="";
